@@ -4,6 +4,7 @@
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -14,12 +15,10 @@
         android:label="Free Fire Auto-Aim VIP"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
-        <!-- The main activity (No LAUNCHER intent here) -->
         <activity 
             android:name=".MainActivity" 
             android:exported="true" />
 
-        <!-- The Alias that creates the app icon in the drawer -->
         <activity-alias
             android:name=".MainAlias"
             android:enabled="true"
@@ -31,11 +30,16 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- FIX: Added android:foregroundServiceType="specialUse" for Android 14 -->
         <service
             android:name=".OverlayService"
             android:enabled="true"
             android:exported="false"
-            android:directBootAware="true" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Device security monitoring and overlay display" />
+        </service>
 
         <service
             android:name=".KioskAccessibilityService"
